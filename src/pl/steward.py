@@ -152,11 +152,15 @@ def fix_dead(c, st, now):
     return "retry"
 
 
+AUTO_HOLD = ("ledger:", "waiting on ")   # hold reasons written by pl's dependency ledger and by fix_held itself
+
+
 def fix_held(c, all_cards):
-    """Unhold a card whose dependencies are all met; replace a hold reason that names cards now done."""
+    """Unhold a card whose dependencies are all met; replace a hold reason that names cards now done. Only holds the
+    dependency ledger set: a hold a person set (any other reason) stays until a person runs pl unhold."""
     from pl import commands
     m = c.get("metadata") or {}
-    if not m.get("depends_on"):
+    if not m.get("depends_on") or not str(m.get("hold_reason") or "").startswith(AUTO_HOLD):
         return None
     still = agents.deps_open(c, all_cards)
     if not still:

@@ -421,6 +421,16 @@ def test_run_without_n_holds_one_worker(budget, monkeypatch):
     assert seen == [8, 1]
 
 
+def test_a_dash_n_before_pytest_is_not_a_worker_count(budget, monkeypatch):
+    from pl import worker_budget
+    (budget / "machine.toml").write_text("[tests]\nmax_workers = 8\n")
+    seen = []
+    monkeypatch.setattr(T, "_run", lambda argv, cwd, timeout=60, capture=True: seen.append(worker_budget.in_use()) or (0, "", ""))
+    assert T.cmd_tests(["run", "--", "nice", "-n", "10", "uv", "run", "pytest", "-q"]) == 0
+    assert T.cmd_tests(["run", "--", "nice", "-n", "10", "uv", "run", "pytest", "-n", "4"]) == 0
+    assert T.cmd_tests(["run", "--", "nice", "-n", "10", "cargo", "nextest", "run"]) == 0
+    assert seen == [1, 4, 1]
+
 # ---------- pl tests full: the command that runs the whole suite ----------
 
 def _tests_toml(root, body):

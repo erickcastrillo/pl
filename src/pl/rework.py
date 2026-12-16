@@ -1,7 +1,7 @@
 """Auto-rework: a pull request the auto-review labeled for rework goes back to a run agent.
 
 Each dispatcher pass (at most every REWORK_EVERY seconds) lists the open PRs labeled `rework` in the repos of the
-cards in PR open, and moves each such card back to In progress with metadata.rework = {round, prs, at, active}. The
+cards in PR open or Done, and moves each such card back to In progress with metadata.rework = {round, prs, at, active}. The
 dispatcher then starts its run agent with ` rework=<round>` (start_worker), and the pl-run skill fixes the review's
 findings on the PR's own branch instead of building the plan again. After [dispatch] rework_rounds rounds (0 = off)
 the PRs get the `failed` label and a comment: a person decides."""
@@ -18,6 +18,7 @@ from pl.board import card, col_name, update
 from pl.trackers import github
 from pl.util import now_iso, parse_iso, short_id
 
+SWEPT = ("PR open", "Done")   # a card closed while a PR of it is still open and flagged goes back too
 REWORK_EVERY = 600   # seconds between two looks at the rework label (one REST call per repo)
 PR_URL = re.compile(r"https://github\.com/([^/]+/[^/]+)/pull/(\d+)")
 MERGE_RE = re.compile(r"\b(merg\w*|rebas\w*|conflict\w*|behind main|out of date|up to date with main)\b", re.I)
@@ -164,8 +165,8 @@ def _do_send_back(c, n, urls, mo=False):
 def replay_send_back(entry):
     """heldwrites op rework: the reason to skip when the card left PR open or the review no longer asks for rework, else None."""
     c, urls = card(entry["card"]), entry["args"]["prs"]
-    if col_name(c["list_id"]) != "PR open":
-        return "the card is no longer in PR open"
+    if col_name(c["list_id"]) not in SWEPT:
+        return "the card is no longer in PR open or Done"
     mine = [m.groups() for m in map(PR_URL.match, urls) if m]
     if not any((repo, int(num)) in flagged({r for r, _ in mine}, labels()) for repo, num in mine):
         return "the pull request is no longer labeled for rework"
@@ -177,7 +178,7 @@ def replay_give_up(entry):
 
 
 def sweep(all_cards, dry, force=False):
-    """Send cards in PR open whose PRs are labeled rework back to In progress, or give up after rework_rounds.
+    """Send cards in PR open or Done whose open PRs are labeled rework back to In progress, or give up after rework_rounds.
     Clears metadata.rework.active on cards back in PR open (that round is over). Returns the cards sent back."""
     n_max = rounds()
     if not n_max:
@@ -186,7 +187,7 @@ def sweep(all_cards, dry, force=False):
     if not force and _LAST["at"] is not None and now - _LAST["at"] < REWORK_EVERY:
         return []
     lab = labels()
-    open_cards = [c for c in all_cards if col_name(c["list_id"]) == "PR open"
+    open_cards = [c for c in all_cards if col_name(c["list_id"]) in SWEPT
                   and (c.get("metadata") or {}).get("pipeline_mode") == "auto" and _prs(c)]
     for c in open_cards:
         rw = (c.get("metadata") or {}).get("rework") or {}
@@ -249,7 +250,7 @@ def cmd_rework(a):
     if not rounds():
         raise SystemExit("pl rework: auto-rework is off ([dispatch] rework_rounds = 0)")
     with jobs.track("rework"):
-        jobs.progress(f"looking for pull requests labeled {labels()['rework']} on cards in PR open")
+        jobs.progress(f"looking for pull requests labeled {labels()['rework']} on cards in PR open or Done")
         sent = sweep(cards(), a.dry_run, force=True)
         jobs.result(f"{len(sent or [])} card(s) sent back")
 

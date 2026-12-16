@@ -167,3 +167,14 @@ def test_stale_hold_reason_replaced_and_logged(acts, monkeypatch, emitted):
 def test_held_card_without_deps_left_alone(acts, monkeypatch):
     monkeypatch.setattr(agents, "deps_open", lambda c, cs: [])
     assert steward.fix_held(_held(deps=()), []) is None and acts == []
+
+
+def test_ledger_hold_with_merged_deps_unheld(acts, monkeypatch):
+    monkeypatch.setattr(agents, "deps_open", lambda c, cs: [])
+    assert steward.fix_held(_held(reason="ledger: waiting for #9 to be Done"), []) == "unhold"
+
+
+@pytest.mark.parametrize("reason", ["owner: no new work, merge existing PRs only", "", None])
+def test_a_hold_a_person_set_is_never_released_or_reworded(acts, monkeypatch, reason):
+    monkeypatch.setattr(agents, "deps_open", lambda c, cs: [])
+    assert steward.fix_held(_held(reason=reason), []) is None and acts == []

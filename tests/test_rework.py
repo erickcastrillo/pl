@@ -74,6 +74,12 @@ def test_cards_without_a_flagged_pr_and_cards_in_other_columns_stay(gh):
     assert gh.moves == []
 
 
+def test_a_done_card_with_an_open_flagged_pr_goes_back_to_in_progress(gh):
+    gh.flagged = {"acme/app": [(5, ["pl:needs-rework"])]}
+    assert rework.sweep([_card("c1", col="Done", prs=(4, 5))], dry=False) == ["c1"]
+    assert gh.moves == [("c1", "In progress")]
+    assert gh.writes[-1][1]["metadata"]["rework"]["prs"] == [URL.format(5)]
+
 def test_one_search_per_repo_and_only_the_flagged_prs_of_a_stack(gh):
     gh.flagged = {"acme/app": [(2, ["pl:needs-rework"])]}
     rework.sweep([_card("c1", prs=(1, 2, 3)), _card("c2", prs=(4,))], dry=False)

@@ -212,7 +212,12 @@ def test_command(root, files=None, strict=True):
 
 
 def _workers_in(argv):
-    for i, a in enumerate(argv):
+    """The pytest-xdist worker count of a test command: the -n after pytest, 1 when there is none. A -n before
+    pytest belongs to another program (nice -n 10 is a priority, not 10 workers)."""
+    start = next((i + 1 for i, a in enumerate(argv) if Path(a).name == "pytest"), None)
+    if start is None:
+        return 1
+    for i, a in enumerate(argv[start:], start):
         if a == "-n" and i + 1 < len(argv) and argv[i + 1].isdigit():
             return int(argv[i + 1])
         if a.startswith("-n") and a[2:].isdigit():
